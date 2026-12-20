@@ -4,13 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"strings"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
+	"github.com/marcosramiro/testego/fundamentos"
 )
 
 const (
@@ -39,14 +38,16 @@ func printBanner(version string) {
 func main() {
 	printBanner("v1.0.0")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	fundamentos.Principal()
 
-	secret, err := buscarSecret(ctx, "secret/minha_senha", "secret/minha_senha")
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Printf("Secret carregado com sucesso (%d caracteres) %s \n", len(secret), secret)
+	// ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// defer cancel()
+
+	// secret, err := buscarSecret(ctx, "secret/minha_senha", "secret/minha_senha")
+	// if err != nil {
+	// 	log.Fatal(err)
+	// }
+	// fmt.Printf("Secret carregado com sucesso (%d caracteres) %s \n", len(secret), secret)
 
 	/*	if err := fundamentos.RunGoroutines(); err != nil {
 			log.Fatal(err)
