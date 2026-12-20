@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
-	"github.com/marcosramiro/testego/fundamentos"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 )
 
 const (
@@ -33,7 +38,49 @@ func printBanner(version string) {
 
 func main() {
 	printBanner("v1.0.0")
-	if err := fundamentos.RunGoroutines(); err != nil {
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	secret, err := buscarSecret(ctx, "secret/minha_senha", "secret/minha_senha")
+	if err != nil {
 		log.Fatal(err)
 	}
+	fmt.Printf("Secret carregado com sucesso (%d caracteres) %s \n", len(secret), secret)
+
+	/*	if err := fundamentos.RunGoroutines(); err != nil {
+			log.Fatal(err)
+		}
+	*/
+}
+
+func buscarSecret(ctx context.Context, secretName, chave string) (string, error) {
+	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion("sa-east-1"))
+	if err != nil {
+		return "", fmt.Errorf("erro ao carregar configuração da AWS: %w", err)
+	}
+
+	client := secretsmanager.NewFromConfig(cfg)
+	result, err := client.GetSecretValue(ctx, &secretsmanager.GetSecretValueInput{
+		SecretId: aws.String(secretName),
+	})
+	if err != nil {
+		return "", fmt.Errorf("erro ao buscar secret %q: %w", secretName, err)
+	}
+
+	if result.SecretString == nil {
+		return "", fmt.Errorf("secret %q sem SecretString (pode estar em SecretBinary)", secretName)
+	}
+
+	var dados map[string]string
+	if err := json.Unmarshal([]byte(*result.SecretString), &dados); err != nil {
+		return "", fmt.Errorf("erro ao converter JSON do secret %q: %w", secretName, err)
+	}
+
+	valor, ok := dados[chave]
+	if !ok {
+		return "", fmt.Errorf("chave %q não encontrada no secret %q", chave, secretName)
+	}
+
+	return valor, nil
 }
