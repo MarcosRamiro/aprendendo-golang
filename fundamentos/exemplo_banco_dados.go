@@ -47,6 +47,22 @@ func Principal() {
 		fmt.Printf("Pessoa: %s, Idade: %d\n", p.Nome, p.Idade)
 	}
 
+	count, err := contarPessoas(db)
+	if err != nil {
+		fmt.Printf("Erro ao contar pessoas: %v", err)
+		return
+	}
+
+	fmt.Printf("Total de pessoas: %d\n", count)
+
+	if count >= 100 {
+		if err := deletarPessoas(db); err != nil {
+			fmt.Printf("Erro ao deletar pessoas: %v", err)
+			return
+		}
+		fmt.Println("Pessoas deletadas com sucesso!")
+	}
+
 	fmt.Println("Processamento concluído com sucesso!")
 }
 
@@ -120,4 +136,32 @@ func inserirPessoa(db *sql.DB, nome string, idade int) error {
 	}
 
 	return nil
+}
+
+func contarPessoas(db *sql.DB) (int, error) {
+
+	query := "SELECT COUNT(*) FROM pessoas;"
+
+	var count int
+
+	err := db.QueryRow(query).Scan(&count)
+
+	if err != nil {
+		return 0, fmt.Errorf("erro ao contar pessoas: %w", err)
+	}
+
+	return count, nil
+}
+
+func deletarPessoas(db *sql.DB) error {
+	query := "DELETE FROM pessoas;"
+	_, err := db.Exec(query)
+	if err != nil {
+		return fmt.Errorf("erro ao deletar pessoas: %w", err)
+	}
+	return nil
+}
+
+func Add(a, b int) int {
+	return a + b
 }
