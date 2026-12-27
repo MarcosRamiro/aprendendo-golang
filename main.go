@@ -9,7 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
-	"github.com/marcosramiro/testego/fundamentos"
+	"github.com/marcosramiro/testego/restclient"
 )
 
 const (
@@ -38,7 +38,11 @@ func printBanner(version string) {
 func main() {
 	printBanner("v1.0.0")
 
-	fundamentos.Principal()
+	// fundamentos.Principal()
+
+	if err := restclient.ExecutarTransferencia(); err != nil {
+		fmt.Printf("Erro ao executar transferência: %v\n", err)
+	}
 
 	// ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	// defer cancel()
