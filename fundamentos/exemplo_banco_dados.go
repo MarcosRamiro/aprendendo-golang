@@ -3,72 +3,102 @@ package fundamentos
 import (
 	"database/sql"
 	"fmt"
+	"log/slog"
 
 	_ "modernc.org/sqlite"
 )
 
-func Principal() {
+type ExemploDB struct {
+	db     *sql.DB
+	logger *slog.Logger
+}
+
+func NewExemploDB(logger *slog.Logger) *ExemploDB {
+	return &ExemploDB{
+		db:     nil,
+		logger: logger,
+	}
+}
+
+func conectarDB() (*sql.DB, error) {
+	db, err := sql.Open("sqlite", "pessoas.db")
+	if err != nil {
+		return nil, fmt.Errorf("erro ao conectar ao banco de dados: %w", err)
+	}
+
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("erro ao verificar conexão com o banco de dados: %w", err)
+	}
+
+	return db, nil
+}
+
+func (e *ExemploDB) Run() error {
 	db, err := conectarDB()
 	if err != nil {
-		fmt.Println("Erro ao abrir o banco de dados:", err)
-		return
+		e.logger.Error("Erro ao abrir o banco de dados", "erro", err)
+		return err
 	}
-	defer db.Close()
+	e.db = db
+	defer e.db.Close()
 
-	err = criarTabela(db)
+	err = e.criarTabela()
 	if err != nil {
-		fmt.Println("Erro ao criar tabela:", err)
-		return
+		e.logger.Error("Erro ao criar tabela", "erro", err)
+		return err
 	}
 
-	err = inserirPessoa(db, "João", 30)
+	err = e.inserirPessoa("João", 30)
 	if err != nil {
-		fmt.Printf("Erro ao inserir pessoa: %v", err)
-		return
+		e.logger.Error("Erro ao inserir pessoa", "erro", err)
+		return err
 	}
 
-	err = inserirPessoa(db, "Maria", 25)
+	err = e.inserirPessoa("Maria", 25)
 	if err != nil {
-		fmt.Printf("Erro ao inserir pessoa: %v", err)
-		return
+		e.logger.Error("Erro ao inserir pessoa", "erro", err)
+		return err
 	}
 
-	fmt.Println("Pessoas inseridas com sucesso!")
+	e.logger.Info("Pessoas inseridas com sucesso!")
 
 	fmt.Println("Selecionando pessoas...")
 
-	pessoas, err := selecionarPessoas(db)
+	pessoas, err := e.selecionarPessoas()
 	if err != nil {
-		fmt.Printf("Erro ao selecionar pessoas: %v", err)
-		return
+		e.logger.Error("Erro ao selecionar pessoas", "erro", err)
+		return err
 	}
 
 	for _, p := range pessoas {
-		fmt.Printf("Pessoa: %s, Idade: %d\n", p.Nome, p.Idade)
+		e.logger.Info("Pessoa encontrada", "nome", p.Nome, "idade", p.Idade)
 	}
 
-	count, err := contarPessoas(db)
+	count, err := e.contarPessoas()
 	if err != nil {
-		fmt.Printf("Erro ao contar pessoas: %v", err)
-		return
+		e.logger.Error("Erro ao contar pessoas", "erro", err)
+		return err
 	}
 
-	fmt.Printf("Total de pessoas: %d\n", count)
+	e.logger.Info("Total de pessoas", "count", count)
 
 	if count >= 100 {
-		if err := deletarPessoas(db); err != nil {
-			fmt.Printf("Erro ao deletar pessoas: %v", err)
-			return
+		if err := e.deletarPessoas(); err != nil {
+			e.logger.Error("Erro ao deletar pessoas", "erro", err)
+			return err
 		}
-		fmt.Println("Pessoas deletadas com sucesso!")
+		e.logger.Info("Pessoas deletadas com sucesso!")
 	}
 
-	fmt.Println("Processamento concluído com sucesso!")
+	e.logger.Info("Processamento concluído com sucesso!")
+
+	return nil
 }
 
-func selecionarPessoas(db *sql.DB) ([]Pessoa, error) {
+func (e *ExemploDB) selecionarPessoas() ([]Pessoa, error) {
 	query := "SELECT nome, idade FROM pessoas;"
-	rows, err := db.Query(query)
+	rows, err := e.db.Query(query)
 	if err != nil {
 		return nil, fmt.Errorf("erro ao selecionar pessoas: %w", err)
 	}
@@ -90,23 +120,9 @@ func selecionarPessoas(db *sql.DB) ([]Pessoa, error) {
 	return pessoas, nil
 }
 
-func conectarDB() (*sql.DB, error) {
-	db, err := sql.Open("sqlite", "pessoas.db")
-	if err != nil {
-		return nil, fmt.Errorf("erro ao conectar ao banco de dados: %w", err)
-	}
+func (e *ExemploDB) criarTabela() error {
 
-	if err := db.Ping(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("erro ao verificar conexão com o banco de dados: %w", err)
-	}
-
-	return db, nil
-}
-
-func criarTabela(db *sql.DB) error {
-
-	fmt.Println("Criando tabela no banco de dados...")
+	e.logger.Info("Criando tabela no banco de dados...")
 
 	query := `
 	CREATE TABLE IF NOT EXISTS pessoas (
@@ -115,22 +131,22 @@ func criarTabela(db *sql.DB) error {
 		idade INT NOT NULL
 	);
 	`
-	_, err := db.Exec(query)
+	_, err := e.db.Exec(query)
 
 	if err != nil {
 		return fmt.Errorf("erro ao criar tabela: %w", err)
 	}
 
-	fmt.Println("Tabela criada com sucesso!")
+	e.logger.Info("Tabela criada com sucesso!")
 
 	return nil
 }
 
-func inserirPessoa(db *sql.DB, nome string, idade int) error {
+func (e *ExemploDB) inserirPessoa(nome string, idade int) error {
 
 	query := "INSERT INTO pessoas (nome, idade) VALUES (?, ?);"
 
-	_, err := db.Exec(query, nome, idade)
+	_, err := e.db.Exec(query, nome, idade)
 	if err != nil {
 		return fmt.Errorf("erro ao inserir pessoa: %w", err)
 	}
@@ -138,13 +154,13 @@ func inserirPessoa(db *sql.DB, nome string, idade int) error {
 	return nil
 }
 
-func contarPessoas(db *sql.DB) (int, error) {
+func (e *ExemploDB) contarPessoas() (int, error) {
 
 	query := "SELECT COUNT(*) FROM pessoas;"
 
 	var count int
 
-	err := db.QueryRow(query).Scan(&count)
+	err := e.db.QueryRow(query).Scan(&count)
 
 	if err != nil {
 		return 0, fmt.Errorf("erro ao contar pessoas: %w", err)
@@ -153,9 +169,9 @@ func contarPessoas(db *sql.DB) (int, error) {
 	return count, nil
 }
 
-func deletarPessoas(db *sql.DB) error {
+func (e *ExemploDB) deletarPessoas() error {
 	query := "DELETE FROM pessoas;"
-	_, err := db.Exec(query)
+	_, err := e.db.Exec(query)
 	if err != nil {
 		return fmt.Errorf("erro ao deletar pessoas: %w", err)
 	}

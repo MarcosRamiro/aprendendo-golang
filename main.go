@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
+	"github.com/marcosramiro/testego/fundamentos"
 	"github.com/marcosramiro/testego/restclient"
 )
 
@@ -46,6 +47,11 @@ func main() {
 
 	if err := restclient.ExecutarTransferencia(logger); err != nil {
 		logger.Error("Erro ao executar transferência", "erro", err)
+	}
+
+	f := fundamentos.NewExemploDB(logger)
+	if err := f.Run(); err != nil {
+		logger.Error("Erro ao executar exemplo de banco de dados", "erro", err)
 	}
 
 	// ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
