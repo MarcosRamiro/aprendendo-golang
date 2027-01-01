@@ -3,6 +3,7 @@ package restclient
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -19,12 +20,54 @@ type TransferenciaSolicitacaoResp struct {
 	Status string `json:"status"`
 }
 
-func ExecutarTransferencia() error {
+type TransferenciaConsultaResp struct {
+	ID     string `json:"id"`
+	Status int    `json:"status"`
+}
+
+// consultarTransferencia consulta o status de uma transferência uma vez.
+// Retorna concluido=true quando o loop de polling deve parar (sucesso,
+// erro de consulta fatal ou status de erro), junto com o erro correspondente.
+func consultarTransferencia(ctx context.Context, logger *slog.Logger, api API, id string, timeoutErr func() error) (concluido bool, err error) {
+	logger.Info("consultando transferência", "id", id)
+
+	var consultaResp TransferenciaConsultaResp
+
+	err = api.doJSON(
+		ctx,
+		http.MethodGet,
+		fmt.Sprintf("/transferencia/status/%s", url.PathEscape(id)),
+		nil,
+		&consultaResp,
+	)
+	if err != nil {
+		if ctx.Err() != nil {
+			return true, timeoutErr()
+		}
+
+		logger.Error("erro ao consultar transferência", "id", id, "erro", err)
+		return false, nil
+	}
+
+	if consultaResp.Status == 1 {
+		logger.Info("transferência concluída com sucesso", "id", id)
+		return true, nil
+	}
+
+	if consultaResp.Status > 1 {
+		return true, fmt.Errorf("transferência %s concluída com erro. Status: %d", id, consultaResp.Status)
+	}
+
+	logger.Info("transferência ainda não concluída", "id", id, "status", consultaResp.Status)
+	return false, nil
+}
+
+func ExecutarTransferencia(logger *slog.Logger) error {
 
 	req := TransferenciaSolicitacaoReq{
-		ContaOrigem:  2,
-		ContaDestino: 1,
-		Valor:        1.00,
+		ContaOrigem:  1,
+		ContaDestino: 2,
+		Valor:        0.01,
 	}
 
 	resp := TransferenciaSolicitacaoResp{}
@@ -51,17 +94,11 @@ func ExecutarTransferencia() error {
 	)
 
 	if err != nil {
-		fmt.Printf("Erro ao solicitar transferência %+v: %v\n", req, err)
+		logger.Error("erro ao solicitar transferência", "req", req, "erro", err)
 		return err
 	}
 
-	fmt.Printf("Solicitação efetuada com sucesso: %+v\n", resp)
-
-	type TransferenciaConsultaResp struct {
-		ID     string `json:"id"`
-		Status int    `json:"status"`
-	}
-
+	logger.Info("solicitação efetuada com sucesso", "resp", resp)
 	ctx, cancel = context.WithTimeout(
 		context.Background(),
 		8*time.Second,
@@ -69,8 +106,7 @@ func ExecutarTransferencia() error {
 	defer cancel()
 
 	timeoutErr := func() error {
-		fmt.Println("Tempo limite atingido para consulta da transferência.")
-		return fmt.Errorf("consultar transferência %s: %w", resp.ID, ctx.Err())
+		return fmt.Errorf("Tempo limite atingido ao consultar transferência %s: %w", resp.ID, ctx.Err())
 	}
 
 	ticker := time.NewTicker(1 * time.Second)
@@ -79,35 +115,10 @@ func ExecutarTransferencia() error {
 	for {
 		select {
 		case <-ticker.C:
-			fmt.Printf("Consultando transferência %s...\n", resp.ID)
-
-			var consultaResp TransferenciaConsultaResp
-			err := api.doJSON(
-				ctx,
-				http.MethodGet,
-				fmt.Sprintf("/transferencia/status/%s", url.PathEscape(resp.ID)),
-				nil,
-				&consultaResp,
-			)
-			if err != nil {
-				if ctx.Err() != nil {
-					return timeoutErr()
-				}
-
-				fmt.Printf("Erro ao consultar transferência %s: %v\n", resp.ID, err)
-				continue
+			concluido, err := consultarTransferencia(ctx, logger, api, resp.ID, timeoutErr)
+			if concluido {
+				return err
 			}
-
-			if consultaResp.Status == 1 {
-				fmt.Printf("Transferência %s concluída com sucesso!\n", resp.ID)
-				return nil
-			}
-
-			if consultaResp.Status > 1 {
-				return fmt.Errorf("transferência %s concluída com erro. Status: %d", resp.ID, consultaResp.Status)
-			}
-
-			fmt.Printf("Transferência %s ainda não concluída. Status: %d\n", resp.ID, consultaResp.Status)
 
 		case <-ctx.Done():
 			return timeoutErr()

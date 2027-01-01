@@ -27,7 +27,7 @@ func (a *API) doJSON(
 	if input != nil {
 		data, err := json.Marshal(input)
 		if err != nil {
-			return fmt.Errorf("serializar requisição: %w", err)
+			return fmt.Errorf("erro ao serializar requisição: %w", err)
 		}
 		body = bytes.NewReader(data)
 	}
@@ -41,7 +41,7 @@ func (a *API) doJSON(
 		body,
 	)
 	if err != nil {
-		return fmt.Errorf("criar requisição: %w", err)
+		return fmt.Errorf("erro ao criar requisição: %w", err)
 	}
 
 	req.Header.Set("Accept", "application/json")
@@ -51,7 +51,7 @@ func (a *API) doJSON(
 
 	resp, err := a.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("executar requisição: %w", err)
+		return fmt.Errorf("erro ao executar requisição: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -85,7 +85,7 @@ func (a *API) doJSON(
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(output); err != nil {
-		return fmt.Errorf("decodificar resposta: %w", err)
+		return fmt.Errorf("erro ao decodificar resposta: %w", err)
 	}
 
 	return nil

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"os"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -36,12 +38,14 @@ func printBanner(version string) {
 }
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
 	printBanner("v1.0.0")
 
 	// fundamentos.Principal()
 
-	if err := restclient.ExecutarTransferencia(); err != nil {
-		fmt.Printf("Erro ao executar transferência: %v\n", err)
+	if err := restclient.ExecutarTransferencia(logger); err != nil {
+		logger.Error("Erro ao executar transferência", "erro", err)
 	}
 
 	// ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
